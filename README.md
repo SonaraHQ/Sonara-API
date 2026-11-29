@@ -52,6 +52,9 @@ docker run -d -p 1500:1500 --env-file .env -v sonara-cache:/app/cache ghcr.io/so
 The image ships the matching Chromium. To update, pull the image and recreate the container:
 `docker pull ghcr.io/sonarahq/sonara-api:latest`.
 
+With Docker Compose, copy [`compose.yaml`](compose.yaml) next to your `.env`, then `docker compose up -d`.
+To update: `docker compose pull && docker compose up -d`.
+
 To build it yourself: `docker build -t sonara-api .`
 
 ## Configuration

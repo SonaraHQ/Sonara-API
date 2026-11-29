@@ -1,0 +1,31 @@
+# docker compose up -d, next to a .env file (see .env.example).
+# Update: docker compose pull && docker compose up -d
+services:
+    sonara-api:
+        # `latest` follows every release, `1.3` stays on the 1.3.x fixes
+        image: ghcr.io/sonarahq/sonara-api:latest
+        container_name: sonara-api
+        restart: unless-stopped
+        ports:
+            # "127.0.0.1:1500:1500" when a reverse proxy on the same host is the only client
+            - "1500:1500"
+        env_file:
+            - path: .env
+              required: false
+        # Win over a .env written for a run without Docker: the image has its own Chromium,
+        # and the port and cache folder must match the mapping and the volume
+        environment:
+            PORT: 1500
+            CACHE_DIR: /app/cache
+            BROWSER_PATH: ""
+        # A named volume keeps the image's permissions: a host folder would need to be writable by uid 1000
+        volumes:
+            - sonara-cache:/app/cache
+        logging:
+            driver: json-file
+            options:
+                max-size: 10m
+                max-file: "3"
+
+volumes:
+    sonara-cache:
