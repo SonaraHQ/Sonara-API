@@ -1,86 +1,69 @@
+import type { CaptureRequest, CaptureResult, CaptureTarget, Cookies } from "@/token/capture.js";
 import type { SpotifyToken, SpotifyClientToken, ClientTokenResponse } from "@/types/token.js";
-import type { Browser, BrowserContext, LaunchOptions, Page, Response } from "playwright";
-import { mobileUserAgent, setChromeVersion } from "@/utils/user-agent.js";
+import { type ChildProcess, fork } from "node:child_process";
+import { setChromeVersion } from "@/utils/user-agent.js";
 import { Semaphore } from "@/utils/semaphore.js";
 import { logs } from "@/utils/logger.js";
-import { config } from "@/config/env.js";
-import { chromium } from "playwright";
 
-const CAPTURE_TIMEOUT_MS = 15_000;
-
-type Cookies = Parameters<BrowserContext["addCookies"]>[0];
-type Matcher = (response: Response) => boolean;
-
-const isAccessToken: Matcher = (response) => response.url().includes("/api/token");
-const isClientToken: Matcher = (response) => response.url().includes("clienttoken.spotify.com/v1/clienttoken");
-
-const BLOCKED_TYPES = new Set(["image", "stylesheet", "font", "media", "websocket", "other"]);
-const BLOCKED_PATTERNS = ["google-analytics", "doubleclick.net", "googletagmanager.com", "https://open.spotifycdn.com/cdn/images/", "https://encore.scdn.co/fonts/"];
-
-const LAUNCH_OPTIONS: LaunchOptions = {
-	headless: true,
-	args: [
-		"--disable-gpu",
-		"--disable-dev-shm-usage",
-		"--disable-setuid-sandbox",
-		"--no-sandbox",
-		"--no-zygote",
-		"--disable-extensions",
-		"--disable-background-timer-throttling",
-		"--disable-blink-features=AutomationControlled",
-		"--disable-backgrounding-occluded-windows",
-		"--disable-renderer-backgrounding",
-		// Minimal window size to save RAM
-		"--window-size=1,1",
-	],
-};
+// Above the launch, navigation and capture timeouts of the worker: only reached if it hangs
+const WORKER_TIMEOUT_MS = 90_000;
+// capture.ts under tsx (pnpm dev), which needs its loader flags passed on. Once built, the worker
+// gets none of the parent's flags: an inherited --inspect or heap size would break or bloat it
+const FROM_SOURCE = import.meta.url.endsWith(".ts");
+const WORKER = new URL(`./capture${FROM_SOURCE ? ".ts" : ".js"}`, import.meta.url);
+const WORKER_EXEC_ARGV = FROM_SOURCE ? process.execArgv : [];
 
 export class SpotifyBrowser {
 	private lock = new Semaphore();
+	private worker: ChildProcess | undefined;
 
-	private async setupPage(page: Page): Promise<void> {
-		await page.route("**/*", (route) => {
-			const request = route.request();
-			const url = request.url();
-
-			if (BLOCKED_TYPES.has(request.resourceType()) || BLOCKED_PATTERNS.some((pattern) => url.includes(pattern))) return route.abort();
-			return route.continue();
-		});
-	}
-
-	// Launches a short-lived Chromium (no idle memory between refreshes), loads open.spotify.com
-	// and returns the JSON of the first response matching each matcher, in the same order
-	private async capture(label: string, matchers: Matcher[], cookies: Cookies = []): Promise<unknown[]> {
+	// Runs the capture in a short-lived child process: neither Playwright nor Chromium stay in memory between refreshes
+	private async capture(label: string, targets: CaptureTarget[], cookies: Cookies = []): Promise<unknown[]> {
 		const release = await this.lock.acquire();
-		let browser: Browser | undefined;
-
 		try {
-			browser = await chromium.launch(config.browserPath ? { ...LAUNCH_OPTIONS, executablePath: config.browserPath } : LAUNCH_OPTIONS);
-			setChromeVersion(browser.version());
-			const context = await browser.newContext({ userAgent: mobileUserAgent(), viewport: { width: 1, height: 1 } });
-			if (cookies.length) await context.addCookies(cookies);
-			const page = await context.newPage();
-			await this.setupPage(page);
-
-			// Listen before navigating so a fast response cannot be missed
-			const captured = matchers.map((match) => page.waitForResponse((r) => r.status() === 200 && match(r), { timeout: CAPTURE_TIMEOUT_MS }));
-			// Avoid unhandled rejections if goto() fails first
-			for (const promise of captured) promise.catch(() => {});
-			await page.goto("https://open.spotify.com/", { waitUntil: "domcontentloaded" });
-
-			return await Promise.all(captured.map(async (response) => (await response).json()));
+			const result = await this.runWorker({ targets, cookies });
+			if (!result.ok) throw new Error(result.error);
+			setChromeVersion(result.version);
+			return result.responses;
 		} catch (error) {
 			logs("error", `Failed to fetch ${label}: ${error}`);
 			throw error;
 		} finally {
-			if (browser) await browser.close().catch(() => {});
 			release();
 		}
 	}
 
+	private runWorker(request: CaptureRequest): Promise<CaptureResult> {
+		return new Promise((resolve, reject) => {
+			const worker = fork(WORKER, { execArgv: WORKER_EXEC_ARGV });
+			this.worker = worker;
+			let settled = false;
+
+			const settle = (finish: () => void) => {
+				if (settled) return;
+				settled = true;
+				clearTimeout(timer);
+				finish();
+			};
+			// SIGTERM lets Playwright close Chromium before the worker exits
+			const timer = setTimeout(() => {
+				worker.kill();
+				settle(() => reject(new Error(`Token worker timed out after ${WORKER_TIMEOUT_MS}ms`)));
+			}, WORKER_TIMEOUT_MS);
+
+			worker.once("message", (result: CaptureResult) => settle(() => resolve(result)));
+			worker.once("error", (error) => settle(() => reject(error)));
+			worker.once("exit", (code, signal) => {
+				if (this.worker === worker) this.worker = undefined;
+				settle(() => reject(new Error(`Token worker exited before answering (${signal ?? `code ${code}`})`)));
+			});
+			worker.send(request);
+		});
+	}
+
 	// One page load yields both anonymous tokens
 	public async fetchAnonymousTokens(): Promise<{ access: SpotifyToken; client: SpotifyClientToken }> {
-		const [access, client] = await this.capture("anonymous tokens", [isAccessToken, isClientToken]);
+		const [access, client] = await this.capture("anonymous tokens", ["access", "client"]);
 		return { access: toAccessToken(access as SpotifyToken), client: toClientToken(client as ClientTokenResponse) };
 	}
 
@@ -88,7 +71,7 @@ export class SpotifyBrowser {
 	public async fetchAccountToken(spDc: string): Promise<SpotifyToken> {
 		const [json] = await this.capture(
 			"account token",
-			[isAccessToken],
+			["access"],
 			[{ name: "sp_dc", value: spDc, domain: ".spotify.com", path: "/", httpOnly: true, secure: true, sameSite: "Lax" }],
 		);
 		const token = toAccessToken(json as SpotifyToken);
@@ -96,8 +79,9 @@ export class SpotifyBrowser {
 		return token;
 	}
 
+	// A fetch still running on shutdown would leave its worker and Chromium behind
 	public async close(): Promise<void> {
-		// Nothing to close as we don't keep persistent state
+		this.worker?.kill();
 	}
 }
 
