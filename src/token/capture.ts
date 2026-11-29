@@ -26,6 +26,9 @@ const LAUNCH_OPTIONS: LaunchOptions = {
 	timeout: LAUNCH_TIMEOUT_MS,
 	args: [
 		"--disable-gpu",
+		// No separate GPU process (~15MB less per launch on Linux), nothing is rendered anyway
+		"--in-process-gpu",
+		"--disable-software-rasterizer",
 		"--disable-dev-shm-usage",
 		"--disable-setuid-sandbox",
 		"--no-sandbox",
