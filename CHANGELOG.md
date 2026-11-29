@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.3.4
+
+### Added
+
+- `compose.yaml` to run the Docker image with Docker Compose. It keeps the port, the cache folder and the bundled Chromium in place even with a `.env` written for a run without Docker.
+
+### Changed
+
+- Less memory at rest: the token fetch runs in a short-lived child process, so Playwright is no longer loaded in the API process between refreshes (Docker container at rest: 42MB, was 73MB).
+- A token fetch uses a little less memory: Chromium runs its GPU work in the browser process instead of a separate one.
+- `pnpm install:browser` installs only the Chromium headless shell, like the Docker image. Run it again after updating.
+- Updated hono, @hono/node-server, Playwright, Biome, Vitest, pnpm and @types/node.
+
 ## 1.3.3
 
 ### Fixed
