@@ -1,11 +1,5 @@
-export interface SpotifyRequestVariables {
-	enableWatchFeedEntrypoint?: boolean;
-	limit?: number;
-	uri: string;
-}
-
-export interface SpotifyAPIRequest<TVariables extends SpotifyRequestVariables = SpotifyRequestVariables> {
-	variables: TVariables;
+export interface SpotifyAPIRequest {
+	variables: object;
 	operationName: string;
 	extensions: {
 		persistedQuery: {
@@ -54,8 +48,8 @@ export interface SpotifyTrack {
 	album: SpotifyAlbum;
 	artists: SpotifyArtist[];
 	available_markets?: string[];
-	disc_number?: number;
-	duration_ms?: number;
+	disc_number?: number | undefined;
+	duration_ms?: number | undefined;
 	explicit: boolean;
 	external_ids?: Record<string, unknown>;
 	external_urls: SpotifyExternalUrl;
@@ -66,7 +60,7 @@ export interface SpotifyTrack {
 	name: string;
 	popularity: number | null;
 	preview_url: string | null;
-	track_number?: number;
+	track_number?: number | undefined;
 	type: "track";
 	uri: string;
 }
@@ -113,6 +107,36 @@ export interface SpotifyPlaylist {
 	};
 	type: "playlist";
 	uri: string;
+}
+
+export interface SpotifyPaging<T> {
+	href: string;
+	items: T[];
+	limit: number;
+	next: string | null;
+	offset: number;
+	previous: string | null;
+	total: number;
+}
+
+export interface SpotifyFullAlbum extends SpotifyAlbum {
+	label: string | null;
+	tracks: SpotifyPaging<Omit<SpotifyTrack, "album">>;
+}
+
+export interface SpotifySearchResponse {
+	tracks: SpotifyPaging<SpotifyTrack>;
+}
+
+export interface SpotifyTopTracks {
+	tracks: SpotifyTrack[];
+}
+
+export interface SpotifyCanvas {
+	fileId?: string;
+	type?: string;
+	uri?: string;
+	url?: string;
 }
 
 export interface RecommendationSeed {
@@ -173,6 +197,7 @@ export interface PartnerTrackData {
 	artists?: PartnerArtistCollection;
 	discNumber?: number;
 	trackDuration?: PartnerTrackDuration;
+	duration?: PartnerTrackDuration;
 	contentRating?: PartnerContentRating;
 	uri?: string;
 	name?: string;
@@ -247,14 +272,63 @@ export interface PartnerRecommendationsResponse extends PartnerErrors {
 	};
 }
 
-export type PlaylistRequestVariables = {
-	uri: string;
-	enableWatchFeedEntrypoint: boolean;
-	limit: number;
-	offset?: number;
-};
+export interface PartnerAlbumResponse extends PartnerErrors {
+	data?: {
+		albumUnion?: {
+			__typename?: string;
+			artists?: PartnerArtistCollection;
+			coverArt?: { sources?: PartnerImage[] };
+			date?: { isoString?: string; precision?: string };
+			label?: string;
+			name?: string;
+			tracksV2?: { items?: { track?: PartnerTrackData }[]; totalCount?: number };
+			type?: string;
+			uri?: string;
+		};
+	};
+}
 
-export type RecommendationRequestVariables = {
-	uri: string;
-	limit: number;
-};
+export interface PartnerArtistResponse extends PartnerErrors {
+	data?: {
+		artistUnion?: {
+			__typename?: string;
+			discography?: { topTracks?: { items?: { track?: PartnerTrackData }[] } };
+		};
+	};
+}
+
+export interface PartnerSearchResponse extends PartnerErrors {
+	data?: {
+		searchV2?: {
+			tracksV2?: { items?: { item?: { data?: PartnerTrackData } }[]; totalCount?: number };
+		};
+	};
+}
+
+export interface PartnerCanvasResponse extends PartnerErrors {
+	data?: {
+		trackUnion?: { canvas?: SpotifyCanvas | null };
+	};
+}
+
+export type SpotifyKind = "playlist" | "track" | "album" | "artist";
+
+export interface MappedTrack {
+	artists: SpotifyArtist[];
+	album: Omit<SpotifyAlbum, "release_date_precision">;
+	track: Omit<SpotifyTrack, "album" | "artists">;
+}
+
+export interface SpotifyCanvasResponse {
+	canvas: SpotifyCanvas | null;
+}
+
+export interface LyricsResult {
+	found: boolean;
+	// Spotify's `lyrics` object: syncType, lines[{ startTimeMs, words, endTimeMs }], provider, providerDisplayName, language
+	lyrics?: unknown;
+}
+
+export interface WebApiTracksResponse {
+	tracks?: (SpotifyTrack | null)[];
+}

@@ -1,3 +1,5 @@
+import type { SpotifyKind } from "@/types/spotify.js";
+
 function safeDecode(input: string): string {
 	try {
 		return decodeURIComponent(input);
@@ -7,7 +9,7 @@ function safeDecode(input: string): string {
 }
 
 // Accepts a raw id, a `spotify:<kind>:<id>` URI or an open.spotify.com URL (with locale prefix, query, etc.)
-function extractId(input: string, kind: "playlist" | "track"): string {
+export function extractId(input: string, kind: SpotifyKind): string {
 	if (!input) return input;
 
 	// Drop query/fragment and accidental appended params like `&limit=5`
@@ -17,12 +19,4 @@ function extractId(input: string, kind: "playlist" | "track"): string {
 		.replace(/\/$/, "");
 
 	return clean.match(new RegExp(`(?:spotify:${kind}:|${kind}/)([A-Za-z0-9]+)`))?.[1] ?? clean;
-}
-
-export function extractPlaylistId(input: string): string {
-	return extractId(input, "playlist");
-}
-
-export function extractTrackId(input: string): string {
-	return extractId(input, "track");
 }

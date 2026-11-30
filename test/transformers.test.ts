@@ -1,5 +1,5 @@
+import { transformRecommendationsResponse, transformTopTracksResponse, transformPlaylistResponse, transformSearchResponse, transformAlbumResponse } from "@/utils/transformers.js";
 import type { PartnerPlaylistResponse, PartnerRecommendationsResponse, PartnerTrackData } from "@/types/spotify.js";
-import { transformPlaylistResponse, transformRecommendationsResponse } from "@/utils/transformers.js";
 import { describe, expect, it } from "vitest";
 
 const track = (id: string): PartnerTrackData => ({
@@ -112,5 +112,81 @@ describe("transformRecommendationsResponse", () => {
 
 	it("returns no seeds and no tracks without recommendations", () => {
 		expect(transformRecommendationsResponse({}, "seed1")).toEqual({ seeds: [], tracks: [] });
+	});
+});
+
+describe("transformAlbumResponse", () => {
+	const { albumOfTrack, trackDuration, ...albumTrack } = track("track1");
+	const album = transformAlbumResponse({
+		data: {
+			albumUnion: {
+				__typename: "Album",
+				uri: "spotify:album:album1",
+				name: "Album",
+				type: "EP",
+				label: "Label",
+				date: { isoString: "2001-03-12T00:00:00Z", precision: "YEAR" },
+				artists: { items: [{ uri: "spotify:artist:artist1", profile: { name: "Artist" } }] },
+				coverArt: { sources: [{ url: "https://i.scdn.co/cover", width: 640, height: 640 }] },
+				tracksV2: { totalCount: 2, items: [{ track: { ...albumTrack, duration: { totalMilliseconds: 200_000 } } }, {}] },
+			},
+		},
+	});
+
+	it("maps the album to the Web API shape", () => {
+		expect(album).toMatchObject({
+			id: "album1",
+			album_type: "single",
+			label: "Label",
+			release_date: "2001",
+			release_date_precision: "year",
+			total_tracks: 2,
+			artists: [{ id: "artist1", name: "Artist" }],
+			images: [{ url: "https://i.scdn.co/cover", width: 640, height: 640 }],
+		});
+	});
+
+	it("reads the track duration from `duration` and leaves the album out of the tracks", () => {
+		expect(album && album.tracks.items).toEqual([expect.objectContaining({ id: "track1", duration_ms: 200_000, artists: [expect.objectContaining({ id: "artist1" })] })]);
+		expect(album && album.tracks.items[0]).not.toHaveProperty("album");
+	});
+
+	it("returns null for a missing album", () => {
+		expect(transformAlbumResponse({ data: { albumUnion: { __typename: "NotFound" } } })).toBeNull();
+	});
+});
+
+describe("transformTopTracksResponse", () => {
+	it("maps the top tracks, which carry no __typename", () => {
+		const { __typename, ...topTrack } = track("track1");
+		const result = transformTopTracksResponse({ data: { artistUnion: { __typename: "Artist", discography: { topTracks: { items: [{ track: topTrack }] } } } } });
+		expect(result && result.tracks.map((t) => t.id)).toEqual(["track1"]);
+	});
+
+	it("returns null for a missing artist", () => {
+		expect(transformTopTracksResponse({ data: { artistUnion: { __typename: "NotFound" } } })).toBeNull();
+	});
+});
+
+describe("transformSearchResponse", () => {
+	const result = transformSearchResponse(
+		{ data: { searchV2: { tracksV2: { totalCount: 25, items: [{ item: { data: track("track1") } }, { item: { data: { __typename: "RestrictedContent" } } }] } } } },
+		"daft punk",
+		10,
+		10,
+	);
+
+	it("keeps only tracks", () => {
+		expect(result.tracks.items.map((t) => t.id)).toEqual(["track1"]);
+	});
+
+	it("builds the paging links", () => {
+		expect(result.tracks).toMatchObject({
+			total: 25,
+			limit: 10,
+			offset: 10,
+			next: "https://api.spotify.com/v1/search?query=daft%20punk&type=track&limit=10&offset=20",
+			previous: "https://api.spotify.com/v1/search?query=daft%20punk&type=track&limit=10&offset=0",
+		});
 	});
 });

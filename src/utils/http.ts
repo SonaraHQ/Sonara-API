@@ -1,5 +1,6 @@
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { setTimeout as sleep } from "node:timers/promises";
+import { count } from "@/services/metrics.service.js";
 import { HTTPException } from "hono/http-exception";
 import { logs } from "@/utils/logger.js";
 
@@ -23,14 +24,17 @@ export async function fetchWithRetry(label: string, url: string, init: RequestIn
 		try {
 			response = await fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
 		} catch (err) {
-			const timedOut = (err as Error).name === "TimeoutError";
-			if (attempt >= MAX_RETRIES) throw new HTTPException(timedOut ? 504 : 502, { message: `${label} -> ${timedOut ? "timed out" : (err as Error).message}` });
+			const timedOut = err instanceof Error && err.name === "TimeoutError",
+				reason = err instanceof Error ? err.message : String(err);
+			count("sonara_upstream_responses_total", `call="${label}",status="${timedOut ? "timeout" : "error"}"`);
+			if (attempt >= MAX_RETRIES) throw new HTTPException(timedOut ? 504 : 502, { message: `${label} -> ${timedOut ? "timed out" : reason}` });
 
-			logs("warn", `${label} failed (${timedOut ? "timeout" : (err as Error).message}), retry ${attempt + 1}/${MAX_RETRIES}`);
+			logs("warn", `${label} failed (${timedOut ? "timeout" : reason}), retry ${attempt + 1}/${MAX_RETRIES}`);
 			await sleep(retryDelay(attempt));
 			continue;
 		}
 
+		count("sonara_upstream_responses_total", `call="${label}",status="${response.status}"`);
 		if ((response.status === 429 || response.status >= 500) && attempt < MAX_RETRIES) {
 			const delay = retryDelay(attempt, response.headers.get("retry-after"));
 			if (delay <= MAX_RETRY_DELAY_MS + 500) {

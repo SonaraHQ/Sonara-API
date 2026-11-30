@@ -1,7 +1,13 @@
 import type {
 	PartnerRecommendationsResponse,
-	PartnerRecommendationItem,
 	RecommendationsResponse,
+	PartnerArtistResponse,
+	PartnerSearchResponse,
+	SpotifySearchResponse,
+	PartnerAlbumResponse,
+	SpotifyTopTracks,
+	SpotifyFullAlbum,
+	MappedTrack,
 	PartnerArtist,
 	PartnerImage,
 	PartnerPlaylistItem,
@@ -55,11 +61,12 @@ function mapUser(user: PartnerUser | null | undefined): SpotifyUser {
 }
 
 // Track fields shared by playlists and recommendations
-function mapTrack(trackData: PartnerTrackData) {
+function mapTrack(trackData: PartnerTrackData): MappedTrack {
 	const album = trackData.albumOfTrack;
 	const artists = (trackData.artists?.items ?? []).map(mapArtist);
 	const albumId = idFromUri(album?.uri) ?? "";
 	const trackId = idFromUri(trackData.uri) ?? "";
+	const duration = trackData.trackDuration ?? trackData.duration;
 
 	return {
 		artists,
@@ -78,7 +85,7 @@ function mapTrack(trackData: PartnerTrackData) {
 		},
 		track: {
 			disc_number: trackData.discNumber,
-			duration_ms: trackData.trackDuration?.totalMilliseconds,
+			duration_ms: duration && duration.totalMilliseconds,
 			explicit: trackData.contentRating?.label !== "NONE",
 			external_urls: { spotify: `https://open.spotify.com/track/${trackId}` },
 			href: `https://api.spotify.com/v1/tracks/${trackId}`,
@@ -91,7 +98,7 @@ function mapTrack(trackData: PartnerTrackData) {
 			type: "track",
 			uri: trackData.uri ?? "",
 		},
-	} as const;
+	};
 }
 
 function mapPlaylistItem(item: PartnerPlaylistItem): SpotifyPlaylistTrackItem | null {
@@ -105,7 +112,7 @@ function mapPlaylistItem(item: PartnerPlaylistItem): SpotifyPlaylistTrackItem | 
 		added_by: item.addedBy?.data ? mapUser(item.addedBy) : null,
 		is_local: false,
 		primary_color: null,
-		track: { ...track, album: { ...album, release_date_precision: "day" }, artists } as SpotifyTrack,
+		track: { ...track, album: { ...album, release_date_precision: "day" }, artists },
 		video_thumbnail: { url: null },
 	};
 }
@@ -150,10 +157,7 @@ export function transformPlaylistResponse(data: PartnerPlaylistResponse): Spotif
 	};
 }
 
-function mapRecommendation(item: PartnerRecommendationItem): SpotifyTrack | null {
-	const trackData = item.content?.data ?? item.data;
-	if (trackData?.__typename !== "Track") return null;
-
+function mapFullTrack(trackData: PartnerTrackData): SpotifyTrack {
 	const { artists, album, track } = mapTrack(trackData);
 
 	return {
@@ -163,7 +167,7 @@ function mapRecommendation(item: PartnerRecommendationItem): SpotifyTrack | null
 		available_markets: [],
 		external_ids: {},
 		is_playable: trackData.playability?.playable || false,
-	} as SpotifyTrack;
+	};
 }
 
 export function transformRecommendationsResponse(data: PartnerRecommendationsResponse, seedTrackId: string): RecommendationsResponse {
@@ -172,8 +176,8 @@ export function transformRecommendationsResponse(data: PartnerRecommendationsRes
 
 	const tracks: SpotifyTrack[] = [];
 	for (const item of recommendations) {
-		const mapped = mapRecommendation(item);
-		if (mapped) tracks.push(mapped);
+		const trackData = item.content?.data ?? item.data;
+		if (trackData?.__typename === "Track") tracks.push(mapFullTrack(trackData));
 	}
 
 	return {
@@ -188,5 +192,82 @@ export function transformRecommendationsResponse(data: PartnerRecommendationsRes
 			},
 		],
 		tracks,
+	};
+}
+
+export function transformAlbumResponse(data: PartnerAlbumResponse): SpotifyFullAlbum | null {
+	const album = data.data && data.data.albumUnion;
+	if (!album || album.__typename !== "Album") return null;
+
+	const id = idFromUri(album.uri) ?? "",
+		isoDate = album.date && album.date.isoString,
+		precision = album.date && album.date.precision,
+		tracks = album.tracksV2,
+		items: Omit<SpotifyTrack, "album">[] = [];
+
+	for (const item of (tracks && tracks.items) || []) {
+		if (!item.track) continue;
+		const { artists, track } = mapTrack(item.track);
+		items.push({ ...track, artists });
+	}
+
+	return {
+		album_type: album.type === "COMPILATION" ? "compilation" : album.type === "SINGLE" || album.type === "EP" ? "single" : "album",
+		artists: ((album.artists && album.artists.items) || []).map(mapArtist),
+		external_urls: { spotify: `https://open.spotify.com/album/${id}` },
+		href: `https://api.spotify.com/v1/albums/${id}`,
+		id,
+		images: mapImages(album.coverArt && album.coverArt.sources),
+		label: album.label || null,
+		name: album.name ?? "",
+		release_date: isoDate ? isoDate.slice(0, precision === "YEAR" ? 4 : precision === "MONTH" ? 7 : 10) : null,
+		release_date_precision: !isoDate ? null : precision === "YEAR" ? "year" : precision === "MONTH" ? "month" : "day",
+		total_tracks: (tracks && tracks.totalCount) ?? items.length,
+		tracks: {
+			href: `https://api.spotify.com/v1/albums/${id}/tracks?offset=0&limit=${items.length}`,
+			items,
+			limit: items.length,
+			next: null,
+			offset: 0,
+			previous: null,
+			total: items.length,
+		},
+		type: "album",
+		uri: album.uri ?? `spotify:album:${id}`,
+	};
+}
+
+export function transformTopTracksResponse(data: PartnerArtistResponse): SpotifyTopTracks | null {
+	const artist = data.data && data.data.artistUnion;
+	if (!artist || artist.__typename !== "Artist") return null;
+
+	const tracks: SpotifyTrack[] = [],
+		topTracks = artist.discography && artist.discography.topTracks;
+	for (const item of (topTracks && topTracks.items) || []) if (item.track) tracks.push(mapFullTrack(item.track));
+
+	return { tracks };
+}
+
+export function transformSearchResponse(data: PartnerSearchResponse, query: string, limit: number, offset: number): SpotifySearchResponse {
+	const results = data.data && data.data.searchV2 && data.data.searchV2.tracksV2,
+		items: SpotifyTrack[] = [];
+	for (const result of (results && results.items) || []) {
+		const trackData = result.item && result.item.data;
+		if (trackData && trackData.__typename === "Track") items.push(mapFullTrack(trackData));
+	}
+
+	const total = (results && results.totalCount) ?? items.length,
+		href = `https://api.spotify.com/v1/search?query=${encodeURIComponent(query)}&type=track&limit=${limit}&offset=`;
+
+	return {
+		tracks: {
+			href: `${href}${offset}`,
+			items,
+			limit,
+			next: offset + limit < total ? `${href}${offset + limit}` : null,
+			offset,
+			previous: offset > 0 ? `${href}${Math.max(offset - limit, 0)}` : null,
+			total,
+		},
 	};
 }

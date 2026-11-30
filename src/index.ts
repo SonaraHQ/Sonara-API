@@ -1,13 +1,15 @@
+import { memoryCacheBytes, pruneDiskCache } from "@/services/cache.service.js";
+import { renderMetrics, count } from "@/services/metrics.service.js";
 import { config, HOUR } from "@/config/env.js";
 import { rateLimit } from "@/middlewares/rate-limit.js";
 import spotifyRoutes from "@/routes/spotify.routes.js";
-import { pruneDiskCache } from "@/services/cache.service.js";
 import { tokenHandler } from "@/token/index.js";
 import { onError } from "@/middlewares/error.js";
 import { apiKey } from "@/middlewares/auth.js";
 import { logs } from "@/utils/logger.js";
 import { serve } from "@hono/node-server";
 import { compress } from "hono/compress";
+import { routePath } from "hono/route";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readFileSync } from "node:fs";
 import { Hono } from "hono";
@@ -16,12 +18,22 @@ const PRUNE_INTERVAL_MS = 6 * HOUR;
 // Fits Docker's default 10s stop timeout, PM2's kill_timeout is raised to match in ecosystem.config.cjs
 const SHUTDOWN_TIMEOUT_MS = 8_000;
 // Resolves to the project root from both src/ and dist/
-const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf-8")) as { version: string };
+const { version }: { version: string } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf-8"));
 
 const app = new Hono();
 
 // Playlist payloads are large JSON: gzip cuts them by ~90% when the client accepts it
 app.use(compress());
+
+/* Unmatched paths all share the catch-all route label, so arbitrary URLs never create new series */
+if (config.metricsEnabled)
+	app.use(async (c, next) => {
+		const start = performance.now();
+		await next();
+		const labels = `method="${c.req.method}",route="${routePath(c)}",status="${c.res.status}"`;
+		count("sonara_http_requests_total", labels);
+		count("sonara_http_request_duration_seconds_total", labels, (performance.now() - start) / 1000);
+	});
 
 // Registered before the rate limit and the API key so monitoring keeps working.
 // No outbound call: safe to poll as often as needed. 503 until the anonymous tokens are available
@@ -61,14 +73,44 @@ app.get("/", (c) => {
 				byUrl: "/lyrics?url=<spotify-track-url>",
 				notes: "Requires SPOTIFY_SP_DC",
 			},
+			album: {
+				byId: "/album/:id",
+				byUrl: "/album?url=<spotify-album-url>",
+			},
+			artistTopTracks: {
+				byId: "/artist/top-tracks/:id",
+				byUrl: "/artist/top-tracks?url=<spotify-artist-url>",
+			},
+			search: "/search?q=<query>&limit=10&offset=0",
+			...(config.canvasEnabled && {
+				canvas: {
+					byId: "/canvas/:id",
+					byUrl: "/canvas?url=<spotify-track-url>",
+					notes: "Requires SPOTIFY_SP_DC",
+				},
+			}),
 			token: {
 				access: "/spotifytoken",
 				client: "/clienttoken",
 			},
 			health: "/health",
+			...(config.metricsEnabled && { metrics: "/metrics" }),
 		},
 	});
 });
+
+if (config.metricsEnabled)
+	app.get("/metrics", (c) => {
+		const gauges: Record<string, number> = {
+			process_resident_memory_bytes: process.memoryUsage.rss(),
+			process_uptime_seconds: Math.round(process.uptime()),
+			sonara_cache_memory_bytes: memoryCacheBytes(),
+		};
+		for (const [token, ready] of Object.entries(tokenHandler.status())) gauges[`sonara_token_ready{token="${token}"}`] = ready ? 1 : 0;
+
+		c.header("Content-Type", "text/plain; version=0.0.4; charset=utf-8");
+		return c.body(renderMetrics(gauges));
+	});
 
 app.get("/spotifytoken", tokenHandler.honoHandler);
 app.get("/clienttoken", tokenHandler.clientTokenHonoHandler);
