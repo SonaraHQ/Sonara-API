@@ -1,4 +1,4 @@
-import type { SpotifyToken, SpotifyClientToken } from "@/types/token.js";
+import type { SpotifyClientToken, AnonymousTokens, SpotifyToken, TokenStatus } from "@/types/token.js";
 import { setTimeout as sleep } from "node:timers/promises";
 import { SpotifyBrowser } from "@/token/browser.js";
 import { TokenSlot } from "@/token/request.js";
@@ -13,8 +13,6 @@ const REFRESH_MARGIN_MS = 60_000;
 const EXPIRY_REFRESH_DELAY_MS = 2_000;
 const INIT_ATTEMPTS = 3;
 const SP_DC = config.spotifySpDc;
-
-type AnonymousTokens = { access: SpotifyToken; client: SpotifyClientToken };
 
 export class SpotifyTokenHandler {
 	private browser = new SpotifyBrowser();
@@ -98,7 +96,7 @@ export class SpotifyTokenHandler {
 	}
 
 	// Read from memory only, never triggers a fetch
-	public status(): { access: boolean; client: boolean; account?: boolean } {
+	public status(): TokenStatus {
 		return { access: this.access.isReady(), client: this.client.isReady(), ...(this.account && { account: this.account.isReady() }) };
 	}
 

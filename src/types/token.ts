@@ -1,3 +1,5 @@
+import type { BrowserContext } from "playwright";
+
 export interface SpotifyToken {
 	accessToken: string;
 	accessTokenExpirationTimestampMs: number;
@@ -6,20 +8,28 @@ export interface SpotifyToken {
 	[key: string]: unknown;
 }
 
-export interface ClientTokenGranted {
-	token: string;
-	expires_after_seconds: number;
-	refresh_after_seconds?: number;
-	domains?: Array<{ domain: string }>;
-}
-
-export interface ClientTokenResponse {
-	response_type: string;
-	granted_token: ClientTokenGranted;
-	[key: string]: unknown;
-}
-
 export interface SpotifyClientToken extends SpotifyToken {
-	raw: ClientTokenResponse;
+	raw: unknown;
 	refreshAfterTimestampMs?: number;
 }
+
+export interface AnonymousTokens {
+	access: SpotifyToken;
+	client: SpotifyClientToken;
+}
+
+export interface TokenStatus {
+	access: boolean;
+	client: boolean;
+	account?: boolean;
+}
+
+export interface WebApiTokenResponse {
+	access_token: string;
+	expires_in: number;
+}
+
+export type Cookies = Parameters<BrowserContext["addCookies"]>[0];
+export type CaptureTarget = "access" | "client";
+export type CaptureRequest = { targets: CaptureTarget[]; cookies: Cookies };
+export type CaptureResult = { ok: true; version: string; responses: unknown[] } | { ok: false; error: string };

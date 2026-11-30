@@ -1,7 +1,6 @@
 import { etagMatches, fetchWithRetry, upstreamError } from "@/utils/http.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import http from "node:http";
-import type { AddressInfo } from "node:net";
 
 // Each path answers with the scripted statuses in order, then 200
 const scripts: Record<string, { status: number; headers?: Record<string, string> }[]> = {};
@@ -19,7 +18,9 @@ let base = "";
 
 beforeAll(async () => {
 	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-	base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	const address = server.address();
+	if (!address || typeof address === "string") throw new Error("Test server has no port");
+	base = `http://127.0.0.1:${address.port}`;
 });
 
 afterAll(() => {

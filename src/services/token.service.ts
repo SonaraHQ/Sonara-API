@@ -1,4 +1,5 @@
 import { fetchWithRetry, upstreamError } from "@/utils/http.js";
+import type { WebApiTokenResponse } from "@/types/token.js";
 import { HTTPException } from "hono/http-exception";
 import { tokenHandler } from "@/token/index.js";
 import { LRUCache } from "lru-cache";
@@ -24,7 +25,7 @@ async function requestWebApiToken(auth: string): Promise<string> {
 	if (response.status === 400 || response.status === 401) throw await upstreamError("Invalid client_id or client_secret", response, 401);
 	if (!response.ok) throw await upstreamError("Spotify Web API token", response);
 
-	const data = (await response.json()) as { access_token: string; expires_in: number };
+	const data: WebApiTokenResponse = JSON.parse(await response.text());
 
 	const ttl = data.expires_in * 1_000 - 10_000;
 	if (ttl > 0) WebApiTokenCache.set(auth, data.access_token, { ttl });

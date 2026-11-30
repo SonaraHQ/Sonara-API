@@ -20,5 +20,5 @@ export function logs(level: "log" | "error" | "warn" | "info", ...args: unknown[
 		coloredLevel = `${GREEN}${BOLD}[LOG]${RESET}`;
 	}
 
-	(console[level] as (...args: unknown[]) => void)(`${coloredLevel} ${GRAY}${timestamp}${RESET}`, ...args);
+	console[level](`${coloredLevel} ${GRAY}${timestamp}${RESET}`, ...args);
 }

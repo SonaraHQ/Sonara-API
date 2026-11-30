@@ -76,7 +76,7 @@ describe("TokenSlot", () => {
 
 		const error = await slot.get().catch((err: unknown) => err);
 		expect(error).toBeInstanceOf(HTTPException);
-		expect((error as HTTPException).status).toBe(503);
+		expect(error).toMatchObject({ status: 503 });
 		expect(slot.isReady()).toBe(false);
 	});
 });

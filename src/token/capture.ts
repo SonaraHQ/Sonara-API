@@ -1,17 +1,13 @@
 // Child process entry, forked by SpotifyBrowser for each token fetch: Playwright alone keeps ~55MB resident
 // once imported, so the API process never loads it and this process exits as soon as the tokens are captured
-import type { BrowserContext, LaunchOptions, Page, Response } from "playwright";
+import type { CaptureRequest, CaptureResult, CaptureTarget } from "@/types/token.js";
+import type { LaunchOptions, Page, Response } from "playwright";
 import { mobileUserAgent, setChromeVersion } from "@/utils/user-agent.js";
 import { config } from "@/config/env.js";
 import { chromium } from "playwright";
 
 const LAUNCH_TIMEOUT_MS = 30_000;
 const CAPTURE_TIMEOUT_MS = 15_000;
-
-export type Cookies = Parameters<BrowserContext["addCookies"]>[0];
-export type CaptureTarget = "access" | "client";
-export type CaptureRequest = { targets: CaptureTarget[]; cookies: Cookies };
-export type CaptureResult = { ok: true; version: string; responses: unknown[] } | { ok: false; error: string };
 
 const MATCHERS: Record<CaptureTarget, (response: Response) => boolean> = {
 	access: (response) => response.url().includes("/api/token"),

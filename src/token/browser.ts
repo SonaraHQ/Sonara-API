@@ -1,5 +1,4 @@
-import type { CaptureRequest, CaptureResult, CaptureTarget, Cookies } from "@/token/capture.js";
-import type { SpotifyToken, SpotifyClientToken, ClientTokenResponse } from "@/types/token.js";
+import type { SpotifyClientToken, CaptureRequest, CaptureResult, CaptureTarget, SpotifyToken, Cookies } from "@/types/token.js";
 import { type ChildProcess, fork } from "node:child_process";
 import { setChromeVersion } from "@/utils/user-agent.js";
 import { Semaphore } from "@/utils/semaphore.js";
@@ -64,7 +63,7 @@ export class SpotifyBrowser {
 	// One page load yields both anonymous tokens
 	public async fetchAnonymousTokens(): Promise<{ access: SpotifyToken; client: SpotifyClientToken }> {
 		const [access, client] = await this.capture("anonymous tokens", ["access", "client"]);
-		return { access: toAccessToken(access as SpotifyToken), client: toClientToken(client as ClientTokenResponse) };
+		return { access: toAccessToken(access), client: toClientToken(client) };
 	}
 
 	// Logs the web player in with the account's sp_dc cookie, so the token can read lyrics
@@ -74,7 +73,7 @@ export class SpotifyBrowser {
 			["access"],
 			[{ name: "sp_dc", value: spDc, domain: ".spotify.com", path: "/", httpOnly: true, secure: true, sameSite: "Lax" }],
 		);
-		const token = toAccessToken(json as SpotifyToken);
+		const token = toAccessToken(json);
 		if (token.isAnonymous !== false) throw new Error("Spotify returned an anonymous token: SPOTIFY_SP_DC is missing, invalid or expired");
 		return token;
 	}
@@ -85,21 +84,30 @@ export class SpotifyBrowser {
 	}
 }
 
-function toAccessToken(json: SpotifyToken): SpotifyToken {
-	delete json._notes;
-	return json;
+function toAccessToken(json: unknown): SpotifyToken {
+	if (
+		!json ||
+		typeof json !== "object" ||
+		!("accessToken" in json) ||
+		typeof json.accessToken !== "string" ||
+		!("accessTokenExpirationTimestampMs" in json) ||
+		typeof json.accessTokenExpirationTimestampMs !== "number"
+	)
+		throw new Error("Missing accessToken in access token response");
+
+	return { ...json, _notes: undefined, accessToken: json.accessToken, accessTokenExpirationTimestampMs: json.accessTokenExpirationTimestampMs };
 }
 
-function toClientToken(json: ClientTokenResponse): SpotifyClientToken {
-	if (!json?.granted_token) throw new Error("Missing granted_token in client token response");
+function toClientToken(json: unknown): SpotifyClientToken {
+	const granted = json && typeof json === "object" && "granted_token" in json ? json.granted_token : undefined;
+	if (!granted || typeof granted !== "object" || !("token" in granted) || typeof granted.token !== "string" || !("expires_after_seconds" in granted))
+		throw new Error("Missing granted_token in client token response");
 
-	const granted = json.granted_token;
 	const now = Date.now();
-
 	return {
 		raw: json,
 		accessToken: granted.token,
 		accessTokenExpirationTimestampMs: now + Number(granted.expires_after_seconds) * 1000,
-		refreshAfterTimestampMs: granted.refresh_after_seconds ? now + Number(granted.refresh_after_seconds) * 1000 : undefined,
+		...("refresh_after_seconds" in granted && granted.refresh_after_seconds ? { refreshAfterTimestampMs: now + Number(granted.refresh_after_seconds) * 1000 } : {}),
 	};
 }
