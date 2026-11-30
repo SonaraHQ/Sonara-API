@@ -4,18 +4,28 @@
 
 ### Added
 
-- `GET /album/:id`: Web API album with all its tracks.
-- `GET /artist/top-tracks/:id`: the top tracks of an artist.
-- `GET /search?q=`: track search, with `limit` (up to 50) and `offset`.
-- `GET /canvas/:id`, off by default (`CANVAS_ENABLED`): the short looping video of a track. Needs `SPOTIFY_SP_DC`: Spotify sent no canvas to anonymous tokens.
-- `GET /metrics`, off by default (`METRICS_ENABLED`): requests, cache hits, Spotify responses and token status in Prometheus format.
-- When Spotify rotates a persisted query hash and answers `412`, the server reads the current hashes from the web player and replays the request, at most once every 10 minutes. `SPOTIFY_ALBUM_HASH`, `SPOTIFY_ARTIST_HASH`, `SPOTIFY_SEARCH_HASH` and `SPOTIFY_CANVAS_HASH` join the existing overrides.
+- `GET /album/:id`: Web API album with all its tracks (up to 1,000), its label, release date and type.
+- `GET /artist/top-tracks/:id`: the top tracks of an artist, as Web API tracks.
+- `GET /search?q=`: track search as a Web API paging object, `limit` from 1 to 50 (default 10) and `offset`. Results stay in memory for 1 hour.
+- `GET /canvas/:id`, off by default (`CANVAS_ENABLED`): the short looping video of a track, as `{ canvas: { uri, type, fileId, url } }`.
+  Needs `SPOTIFY_SP_DC` (`503` without it), since Spotify sent no canvas to anonymous tokens. A track without a canvas answers `404`.
+- `GET /metrics`, off by default (`METRICS_ENABLED`): requests, latency, cache hits, Spotify responses, token status and memory in Prometheus format.
+  It sits behind `API_KEY` and the rate limit when they are set.
+- When Spotify rotates a persisted query hash and answers `412`, the server reads the current hashes from the web player and replays the request.
+  It tries at most once every 10 minutes, and the `SPOTIFY_*_HASH` variables stay as a fallback.
+- New settings: `CANVAS_ENABLED`, `METRICS_ENABLED`, `SPOTIFY_ALBUM_HASH`, `SPOTIFY_ARTIST_HASH`, `SPOTIFY_SEARCH_HASH` and `SPOTIFY_CANVAS_HASH`.
+- Album, top tracks and search accept `?url=` like the other routes, and send an `ETag` for `304` answers. `GET /` lists the new routes.
 
 ### Changed
 
 - The tokens captured from the browser are validated: a malformed response fails with a clear error instead of an expiry of `NaN`.
-- Stricter TypeScript settings (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`...), and no type assertions left in the code.
-- The README lists each route with its response, the metrics, the project layout and how the query hashes work.
+- The README lists each route with its response and error codes, the metrics, the project layout and how the query hashes work.
+
+### Development
+
+- Stricter TypeScript settings (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, unused, return and override checks), and no type assertions left in the code.
+- Shared types live in `src/types/`: Spotify objects and partner API responses, tokens, cache.
+- Tests for the album, top tracks and search parsers.
 
 ## 1.3.4
 
