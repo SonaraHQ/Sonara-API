@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.4.0
+
+### Added
+
+- `GET /album/:id`: Web API album with all its tracks.
+- `GET /artist/top-tracks/:id`: the top tracks of an artist.
+- `GET /search?q=`: track search, with `limit` (up to 50) and `offset`.
+- `GET /canvas/:id`, off by default (`CANVAS_ENABLED`): the short looping video of a track. Needs `SPOTIFY_SP_DC`: Spotify sent no canvas to anonymous tokens.
+- `GET /metrics`, off by default (`METRICS_ENABLED`): requests, cache hits, Spotify responses and token status in Prometheus format.
+- When Spotify rotates a persisted query hash and answers `412`, the server reads the current hashes from the web player and replays the request, at most once every 10 minutes. `SPOTIFY_ALBUM_HASH`, `SPOTIFY_ARTIST_HASH`, `SPOTIFY_SEARCH_HASH` and `SPOTIFY_CANVAS_HASH` join the existing overrides.
+
+### Changed
+
+- The tokens captured from the browser are validated: a malformed response fails with a clear error instead of an expiry of `NaN`.
+- Stricter TypeScript settings (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`...), and no type assertions left in the code.
+- The README lists each route with its response, the metrics, the project layout and how the query hashes work.
+
 ## 1.3.4
 
 ### Added
