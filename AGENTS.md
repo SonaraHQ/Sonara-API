@@ -8,7 +8,7 @@ Codex, Cursor, Windsurf, Zed, Jules and most other agents read this file directl
 
 ## What Sonara-API is
 
-Sonara-API is a small self-hosted server that resolves Spotify playlists, recommendations and lyrics, and hands out anonymous Spotify tokens. It's written in TypeScript with [Hono](https://hono.dev/) and runs on Node.js 24. A headless Chromium (Playwright) fetches the tokens. The main clients are the [Sonara](https://github.com/SonaraHQ/Sonara) Lavalink plugin and LavaSrc.
+Sonara-API is a small self-hosted server that resolves Spotify playlists, albums, artist top tracks, search, recommendations and lyrics, and hands out anonymous Spotify tokens. It's written in TypeScript with [Hono](https://hono.dev/) and runs on Node.js 24. A headless Chromium (Playwright) fetches the tokens. The main clients are the [SonaraSrc](https://github.com/SonaraHQ/SonaraSrc) Lavalink plugin and LavaSrc.
 
 - `src/index.ts`: the app, middleware order and graceful shutdown.
 - `src/routes/`: the HTTP routes.
@@ -29,7 +29,7 @@ Imports use the `@/` alias with a `.js` extension (`@/utils/http.js`), like the 
 
 ## Rules that matter here
 
-- **Responses are a contract.** Sonara and LavaSrc parse the JSON this server returns, and it follows the Spotify Web API objects. Don't rename or remove fields, or change a route's path or status codes, unless the task is exactly that. Prefer additive changes, and say in the PR when a change can break a client.
+- **Responses are a contract.** SonaraSrc and LavaSrc parse the JSON this server returns, and it follows the Spotify Web API objects. Don't rename or remove fields, or change a route's path or status codes, unless the task is exactly that. Prefer additive changes, and say in the PR when a change can break a client.
 - **Secrets stay out of the repo and the logs.** Never commit `.env`, and never log `sp_dc` cookies, `API_KEY`, client secrets or tokens.
 - **New settings are documented.** A new environment variable goes in `src/config/env.ts`, `.env.example` and the Configuration section of the README.
 - **`/health` makes no outbound calls**, so it stays cheap to poll. It's registered before the API key and the rate limit on purpose.

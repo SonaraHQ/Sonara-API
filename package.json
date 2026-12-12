@@ -34,5 +34,5 @@
         "typescript": "^7.0.2",
         "vitest": "^5.1.1"
     },
-    "description": "Spotify resolver API (playlists, recommendations, lyrics) with built-in anonymous token generation (Playwright)"
+    "description": "Spotify resolver API (playlists, albums, artist top tracks, search, recommendations, lyrics) with built-in anonymous token generation (Playwright)"
 }
