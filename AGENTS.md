@@ -34,6 +34,7 @@ Imports use the `@/` alias with a `.js` extension (`@/utils/http.js`), like the 
 - **New settings are documented.** A new environment variable goes in `src/config/env.ts`, `.env.example` and the Configuration section of the README.
 - **`/health` makes no outbound calls**, so it stays cheap to poll. It's registered before the API key and the rate limit on purpose.
 - **Don't guess Spotify's private API.** It changes without notice. Check a real response, or the existing types and transformers, instead of writing a parser from memory. Persisted query hashes stay overridable through the environment.
+- **A new partner API operation** gets its hash in `config.hashes` (`src/config/env.ts`) with its `SPOTIFY_*_HASH` variable, and its chunk in `HASH_CHUNKS` (`src/services/spotify.service.ts`) when the `web-player.*.js` bundle lacks it.
 - **Formatting is Biome's job.** Tabs, double quotes, LF line endings (`.gitattributes` enforces them). Don't reformat files you didn't change.
 
 ## Checking your work

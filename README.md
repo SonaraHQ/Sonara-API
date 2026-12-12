@@ -6,6 +6,8 @@
 Self-hosted Spotify resolver API: playlists, albums, artist top tracks, search, recommendations and lyrics,
 with built-in anonymous token generation.
 
+> For educational purposes only. Using it is your responsibility under Spotify's terms of use.
+
 - **No developer account needed**: playlists (up to 10,000 tracks), albums, search and recommendations run on anonymous tokens.
 - **Web API compatible** responses, with optional full track details through your own Spotify app credentials.
 - **Token endpoint for [LavaSrc](https://github.com/topi314/LavaSrc)/Lavalink**, refreshed in the background.
@@ -136,46 +138,15 @@ Append `?key=<key>` to the URL when `API_KEY` is set.
 `route` holds the route pattern (`/playlist/:id?`), and unknown paths share the catch-all one, so scanners can't inflate the series count.
 Average latency of a route: `rate(sonara_http_request_duration_seconds_total[5m]) / rate(sonara_http_requests_total[5m])`.
 
-## Development
-
-Use Node.js 24 (`.nvmrc`). CI runs these steps in order:
-
-```bash
-pnpm install --frozen-lockfile
-pnpm typecheck   # tsc on src and test
-pnpm lint        # Biome lint and formatting check
-pnpm test        # Vitest
-pnpm build
-```
-
-`pnpm dev` starts the server in watch mode. Run `pnpm install:browser` once before, the token fetch needs Chromium.
-Passing tests don't prove a route still works against Spotify: call the routes you changed on the running server.
-
-| Path | Content |
-| --- | --- |
-| `src/index.ts` | App, middleware order, `/health`, `/metrics`, graceful shutdown |
-| `src/routes/` | HTTP routes |
-| `src/services/` | Spotify calls, lyrics, Web API tokens, cache, metrics |
-| `src/token/` | Anonymous and account tokens, fetched by Chromium in a short-lived child process |
-| `src/utils/transformers.ts` | Spotify partner API responses to Web API objects |
-| `src/types/` | Shared types: Spotify objects and partner API responses, tokens, cache |
-| `src/config/env.ts` | Every environment variable |
-| `test/` | Vitest tests |
-
-[AGENTS.md](AGENTS.md) lists the contribution rules, [CHANGELOG.md](CHANGELOG.md) the release notes.
-
-### Persisted query hashes
+## Persisted query hashes
 
 Playlists, albums, top tracks, search, recommendations and canvas go through Spotify's partner API (`pathfinder`),
-which only accepts the persisted query hashes of the current web player. `config.hashes` in `src/config/env.ts` holds one per operation.
+which only accepts the persisted query hashes of the current web player. The server ships one per operation.
 
 When Spotify rotates a hash, it answers `412`. The server then downloads open.spotify.com, reads the `web-player.*.js` bundle
 and the `xpui-routes-search` and `xpui-routes-track-v2` chunks, picks up every `"<operation>","query","<hash>"` entry,
 and replays the request once. It tries at most once every 10 minutes and logs each hash it changes.
 If that fails, set the matching `SPOTIFY_*_HASH` variable.
-
-To add an operation, find its hash in those files, add it to `config.hashes` with its `SPOTIFY_*_HASH` variable,
-and add its chunk to `HASH_CHUNKS` in `src/services/spotify.service.ts` when the main bundle lacks it.
 
 ## Credits
 
