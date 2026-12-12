@@ -5,7 +5,7 @@
     "license": "MIT",
     "repository": "github:SonaraHQ/Sonara-API",
     "type": "module",
-    "packageManager": "pnpm@12.23.0",
+    "packageManager": "pnpm@12.29.0",
     "engines": {
         "node": ">=24"
     },
@@ -22,17 +22,17 @@
     },
     "dependencies": {
         "@hono/node-server": "^2.1.11",
-        "hono": "^4.13.20",
-        "lru-cache": "^11.5.3",
-        "playwright": "^1.65.1"
+        "hono": "^5.0.1",
+        "lru-cache": "^11.6.0",
+        "playwright": "^1.66.0"
     },
     "devDependencies": {
-        "@biomejs/biome": "^2.6.8",
-        "@types/node": "^26.6.6",
-        "tsc-alias": "^1.9.10",
+        "@biomejs/biome": "^2.6.10",
+        "@types/node": "^26.6.12",
+        "tsc-alias": "^1.9.12",
         "tsx": "^4.23.15",
         "typescript": "^7.0.2",
-        "vitest": "^5.1.1"
+        "vitest": "^5.1.2"
     },
     "description": "Spotify resolver API (playlists, recommendations, lyrics) with built-in anonymous token generation (Playwright)"
 }
