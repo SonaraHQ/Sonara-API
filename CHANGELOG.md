@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.5.0
+
+### Changed
+
+- `GET /playlist/full/:id` and `GET /recommendations/full/:id` no longer call the Web API. The ISRCs come from the extended metadata the Spotify clients read,
+  up to 500 tracks per request with the anonymous token. `GET /tracks?ids=` counted once per id against the app quota, and a 178-track playlist spent 178 units:
+  once the quota ran out, Spotify blocked the endpoint for about 24 hours and every full playlist failed.
+- Spotify-made playlists (`37i9…`), which the Web API does not serve, now get their ISRCs too, and so do recommendations.
+- The tracks of the full routes are the partner API tracks with `external_ids.isrc` added. Web API only fields (`popularity`, `release_date`, `available_markets`) are no longer filled.
+- `X-Client-Id` / `X-Client-Secret` (or `client_id` / `client_secret`) are no longer needed on the full routes, and are ignored when sent.
+- ISRCs written with dashes by Spotify (`GB-SMU-35-43664`) are sent without them (`GBSMU3543664`).
+- When the extended metadata fails, the response goes out without ISRCs and stays in memory for one hour instead of being written to disk.
+
+### Development
+
+- Tests for the protobuf of the extended metadata, on a real answer.
+- Dependencies updated: Hono 5.0.3, `@hono/node-server` 2.1.13, Biome 2.6.11, tsx 4.23.16.
+
 ## 1.4.0
 
 ### Added
