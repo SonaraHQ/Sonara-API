@@ -328,7 +328,3 @@ export interface LyricsResult {
 	// Spotify's `lyrics` object: syncType, lines[{ startTimeMs, words, endTimeMs }], provider, providerDisplayName, language
 	lyrics?: unknown;
 }
-
-export interface WebApiTracksResponse {
-	tracks?: (SpotifyTrack | null)[];
-}

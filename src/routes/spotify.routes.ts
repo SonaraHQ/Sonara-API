@@ -41,14 +41,6 @@ function resolveId(c: Context, kind: SpotifyKind): string | Response {
 	return id;
 }
 
-function resolveCredentials(c: Context): { clientId: string; clientSecret: string } | Response {
-	const clientId = c.req.query("client_id") || c.req.header("x-client-id") || c.req.header("x-spotify-client-id");
-	const clientSecret = c.req.query("client_secret") || c.req.header("x-client-secret") || c.req.header("x-spotify-client-secret");
-
-	if (!clientId || !clientSecret) return c.json({ error: "client_id and client_secret are required in the request" }, 400);
-	return { clientId, clientSecret };
-}
-
 function resolveLimit(c: Context, max = MAX_RECOMMENDATIONS, fallback = 5): number {
 	const limit = Number.parseInt(c.req.query("limit") ?? "", 10);
 	return Number.isFinite(limit) ? Math.min(Math.max(limit, 1), max) : fallback;
@@ -59,10 +51,7 @@ router.get("/playlist/full/:id?", async (c) => {
 	const id = resolveId(c, "playlist");
 	if (id instanceof Response) return id;
 
-	const credentials = resolveCredentials(c);
-	if (credentials instanceof Response) return credentials;
-
-	return sendEntry(c, await fetchPlaylistFull(id, credentials.clientId, credentials.clientSecret));
+	return sendEntry(c, await fetchPlaylistFull(id));
 });
 
 router.get("/playlist/:id?", async (c) => {
@@ -76,10 +65,7 @@ router.get("/recommendations/full/:id?", async (c) => {
 	const id = resolveId(c, "track");
 	if (id instanceof Response) return id;
 
-	const credentials = resolveCredentials(c);
-	if (credentials instanceof Response) return credentials;
-
-	return sendEntry(c, await fetchRecommendationsFull(id, resolveLimit(c), credentials.clientId, credentials.clientSecret));
+	return sendEntry(c, await fetchRecommendationsFull(id, resolveLimit(c)));
 });
 
 router.get("/recommendations/:id?", async (c) => {

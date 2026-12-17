@@ -4,7 +4,6 @@ import type {
 	PartnerPlaylistResponse,
 	SpotifyCanvasResponse,
 	PartnerCanvasResponse,
-	WebApiTracksResponse,
 	PartnerArtistResponse,
 	PartnerSearchResponse,
 	SpotifySearchResponse,
@@ -17,7 +16,8 @@ import type {
 	SpotifyTrack,
 } from "@/types/spotify.js";
 import { transformRecommendationsResponse, transformTopTracksResponse, transformPlaylistResponse, transformSearchResponse, transformAlbumResponse } from "@/utils/transformers.js";
-import { invalidateAccessTokenCache, getAccessToken, getWebApiToken } from "@/services/token.service.js";
+import { invalidateAccessTokenCache, getAccessToken } from "@/services/token.service.js";
+import { encodeTrackMetadataRequest, readTrackIsrcs } from "@/utils/extended-metadata.js";
 import { Cache } from "@/services/cache.service.js";
 import { fetchWithRetry, upstreamError } from "@/utils/http.js";
 import { isDynamicPlaylist } from "@/utils/playlists.js";
@@ -29,7 +29,7 @@ import { tokenHandler } from "@/token/index.js";
 import { logs } from "@/utils/logger.js";
 
 const SPOTIFY_API_BASE = "https://api-partner.spotify.com/pathfinder/v2/query";
-const SPOTIFY_WEB_API_BASE = "https://api.spotify.com/v1";
+const EXTENDED_METADATA_URL = "https://spclient.wg.spotify.com/extended-metadata/v0/extended-metadata";
 const WEB_PLAYER_CDN = "https://open.spotifycdn.com/cdn/build/web-player/";
 const HASH_REFRESH_INTERVAL_MS = 10 * 60_000;
 /* Lazy chunks of the web player holding queries the main bundle lacks: search and recommendations */
@@ -41,8 +41,7 @@ const MAX_PLAYLIST_TRACKS = 10_000;
 export const MAX_RECOMMENDATIONS = 100;
 export const MAX_SEARCH_RESULTS = 50;
 const MAX_ALBUM_TRACKS = 1_000;
-// Web API `GET /tracks` accepts at most 50 ids per call
-const WEB_API_BATCH_SIZE = 50;
+const ISRC_BATCH_SIZE = 500;
 // Mixes and radios change often: memory only, short lifetime
 const DYNAMIC_TTL_MS = HOUR;
 
@@ -51,7 +50,6 @@ const playlistFullCache = new Cache<SpotifyPlaylist>("playlists-full");
 // Recommendations are fetched once at MAX_RECOMMENDATIONS: Spotify returns the same ranking
 // for any limit, so each `limit` is a prefix of it and is served from a memory-only slice
 const recommendationsCache = new Cache<RecommendationsResponse>("recommendations");
-const recommendationsFullCache = new Cache<RecommendationsResponse>("recommendations-full");
 const recommendationsSliceCache = new Cache<RecommendationsResponse>("recommendations-slices", { disk: false });
 const albumCache = new Cache<SpotifyFullAlbum>("albums");
 const topTracksCache = new Cache<SpotifyTopTracks>("top-tracks");
@@ -144,29 +142,51 @@ async function partnerQuery<TResponse extends PartnerErrors & { data?: unknown }
 	return json;
 }
 
-async function fetchTracksFull(ids: string[], clientId?: string, clientSecret?: string): Promise<SpotifyTrack[]> {
-	const token = await getWebApiToken(clientId, clientSecret);
-	const label = "Spotify Web API tracks";
+/* The partner API carries no ISRC and the Web API counts `GET /tracks?ids=` once per id against the app quota:
+the Spotify clients' extended metadata gives up to ISRC_BATCH_SIZE ISRCs per request with the anonymous token. Returns false when a batch failed */
+async function fillMissingIsrcs(tracks: SpotifyTrack[]): Promise<boolean> {
+	const missing = tracks.filter((track) => track.id && (!track.external_ids || !track.external_ids["isrc"]));
+	const label = "Spotify extended metadata";
 
-	const batches: string[][] = [];
-	for (let i = 0; i < ids.length; i += WEB_API_BATCH_SIZE) batches.push(ids.slice(i, i + WEB_API_BATCH_SIZE));
+	for (let start = 0; start < missing.length; start += ISRC_BATCH_SIZE) {
+		const batch = missing.slice(start, start + ISRC_BATCH_SIZE);
+		const body = encodeTrackMetadataRequest(batch.map((track) => track.id));
 
-	// All batches at once, 429s are retried by fetchWithRetry
-	const results = await Promise.all(
-		batches.map(async (batch) => {
-			const market = config.spotifyMarket ? `&market=${config.spotifyMarket}` : "";
-			const response = await fetchWithRetry(label, `${SPOTIFY_WEB_API_BASE}/tracks?ids=${encodeURIComponent(batch.join(","))}${market}`, {
-				headers: { Authorization: `Bearer ${token}` },
+		const send = async () => {
+			const token = await getAccessToken();
+			const response = await fetchWithRetry(label, EXTENDED_METADATA_URL, {
+				method: "POST",
+				headers: {
+					Authorization: `Bearer ${token}`,
+					"Content-Type": "application/protobuf",
+					Accept: "application/protobuf",
+				},
+				body,
 			});
+			return { token, response };
+		};
 
-			if (!response.ok) throw await upstreamError(label, response);
+		try {
+			let sent = await send();
+			if (sent.response.status === 401) {
+				invalidateAccessTokenCache(sent.token);
+				sent = await send();
+			}
 
-			const data: WebApiTracksResponse = JSON.parse(await response.text());
-			return (data.tracks ?? []).filter((track): track is SpotifyTrack => Boolean(track));
-		}),
-	);
+			if (!sent.response.ok) throw await upstreamError(label, sent.response);
 
-	return results.flat();
+			const isrcs = readTrackIsrcs(new Uint8Array(await sent.response.arrayBuffer()));
+			for (const track of batch) {
+				const isrc = isrcs[track.id];
+				if (isrc) track.external_ids = { ...track.external_ids, isrc };
+			}
+		} catch (err) {
+			logs("warn", `${missing.length - start} tracks served without ISRC`, err);
+			return false;
+		}
+	}
+
+	return true;
 }
 
 async function loadPlaylist(playlistId: string): Promise<SpotifyPlaylist> {
@@ -208,22 +228,18 @@ export async function fetchPlaylist(playlistId: string): Promise<CacheEntry> {
 	});
 }
 
-export async function fetchPlaylistFull(playlistId: string, clientId?: string, clientSecret?: string): Promise<CacheEntry> {
+export async function fetchPlaylistFull(playlistId: string): Promise<CacheEntry> {
 	return playlistFullCache.getOrLoad(playlistId, async () => {
 		const playlist = playlistCache.value(await fetchPlaylist(playlistId));
-		const items = playlist.tracks?.items ?? [];
-		const ids = items.map((item) => item.track?.id).filter((id): id is string => Boolean(id));
 
-		if (!ids.length) return { value: playlist, ...cacheOptions(playlist) };
+		const tracks: SpotifyTrack[] = [];
+		for (const item of playlist.tracks.items) {
+			if (item.track) tracks.push(item.track);
+		}
 
-		const tracks = new Map((await fetchTracksFull(ids, clientId, clientSecret)).map((track) => [track.id, track]));
-		const mergedItems = items.map((item) => {
-			const full = item.track?.id ? tracks.get(item.track.id) : undefined;
-			return full ? { ...item, track: full } : item;
-		});
+		const complete = await fillMissingIsrcs(tracks);
 
-		const full: SpotifyPlaylist = { ...playlist, tracks: { ...playlist.tracks, items: mergedItems, total: mergedItems.length } };
-		return { value: full, ...cacheOptions(full) };
+		return complete ? { value: playlist, ...cacheOptions(playlist) } : { value: playlist, ttl: DYNAMIC_TTL_MS, persist: false };
 	});
 }
 
@@ -249,28 +265,19 @@ async function allRecommendations(trackId: string): Promise<RecommendationsRespo
 	return recommendationsCache.value(entry);
 }
 
-async function allRecommendationsFull(trackId: string, clientId?: string, clientSecret?: string): Promise<RecommendationsResponse> {
-	const entry = await recommendationsFullCache.getOrLoad(trackId, async () => {
-		const recommendations = await allRecommendations(trackId);
-		const ids = recommendations.tracks.map((track) => track.id).filter(Boolean);
-
-		if (!ids.length) return { value: { seeds: recommendations.seeds, tracks: [] }, persist: false };
-
-		return { value: { seeds: recommendations.seeds, tracks: await fetchTracksFull(ids, clientId, clientSecret) } };
-	});
-	return recommendationsFullCache.value(entry);
-}
-
 export async function fetchRecommendations(trackId: string, limit = 5): Promise<CacheEntry> {
 	return recommendationsSliceCache.getOrLoad(`light:${trackId}_${limit}`, async () => ({
 		value: sliceRecommendations(await allRecommendations(trackId), limit),
 	}));
 }
 
-export async function fetchRecommendationsFull(trackId: string, limit = 5, clientId?: string, clientSecret?: string): Promise<CacheEntry> {
-	return recommendationsSliceCache.getOrLoad(`full:${trackId}_${limit}`, async () => ({
-		value: sliceRecommendations(await allRecommendationsFull(trackId, clientId, clientSecret), limit),
-	}));
+export async function fetchRecommendationsFull(trackId: string, limit = 5): Promise<CacheEntry> {
+	return recommendationsSliceCache.getOrLoad(`full:${trackId}_${limit}`, async () => {
+		const recommendations = sliceRecommendations(await allRecommendations(trackId), limit);
+		const complete = await fillMissingIsrcs(recommendations.tracks);
+
+		return complete ? { value: recommendations } : { value: recommendations, ttl: DYNAMIC_TTL_MS };
+	});
 }
 
 export async function fetchAlbum(albumId: string): Promise<CacheEntry> {
