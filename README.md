@@ -83,12 +83,12 @@ Every setting is optional. [`.env.example`](.env.example) explains each one.
 | Route | Response |
 | --- | --- |
 | `GET /playlist/:id` | Web API [playlist](https://developer.spotify.com/documentation/web-api/reference/get-playlist) with all its tracks |
-| `GET /playlist/full/:id` | Same, with full track details ¹ |
+| `GET /playlist/full/:id` | Same, with the ISRC of every track ¹ |
 | `GET /album/:id` | Web API [album](https://developer.spotify.com/documentation/web-api/reference/get-an-album) with all its tracks |
 | `GET /artist/top-tracks/:id` | `{ tracks }`, the artist's top [tracks](https://developer.spotify.com/documentation/web-api/reference/get-track) |
 | `GET /search?q=&limit=10&offset=0` | `{ tracks }` page of a [search](https://developer.spotify.com/documentation/web-api/reference/search), `limit` from 1 to 50 |
 | `GET /recommendations/:id?limit=5` | `{ seeds, tracks }` for a track, `limit` from 1 to 100 |
-| `GET /recommendations/full/:id?limit=5` | Same, with full track details ¹ |
+| `GET /recommendations/full/:id?limit=5` | Same, with the ISRC of every track ¹ |
 | `GET /lyrics/:id` | `{ lyrics }`, synced lines when Spotify has them ² |
 | `GET /canvas/:id` | `{ canvas: { uri, type, fileId, url } }`, the short looping video of a track ² ³ |
 | `GET /spotifytoken` | Anonymous access token |
@@ -102,8 +102,8 @@ Every setting is optional. [`.env.example`](.env.example) explains each one.
 - Errors come back as `{ "error": "<message>" }` with a matching status: `400` bad input, `404` unknown id, `429` Spotify rate limit, `502` or `504` Spotify failure,
   `503` token or account not available.
 
-¹ Requires the credentials of an app from the [Spotify developer dashboard](https://developer.spotify.com/dashboard),
-sent as `X-Client-Id` / `X-Client-Secret` headers (or `client_id` / `client_secret` query params).
+¹ The ISRCs come from the extended metadata the Spotify clients read, 500 tracks per request with the anonymous token, so no Web API app or quota is involved.
+The `X-Client-Id` / `X-Client-Secret` credentials older clients send are no longer needed and are ignored.
 
 ² Requires `SPOTIFY_SP_DC`: in the browser dev tools on open.spotify.com while logged in, Application, Cookies.
 Use a dedicated account. Spotify may cap how many lyrics a Free account views per month, so prefer Premium if you rely on lyrics.
