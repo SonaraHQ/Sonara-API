@@ -59,4 +59,12 @@ describe("Cache", () => {
 		await new Promise((resolve) => setTimeout(resolve, 50));
 		expect(await files()).toEqual([]);
 	});
+
+	it("expires an entry after its lifetime, even when it is read often", async () => {
+		const { cache } = newCache<{ n: number }>({ disk: false });
+		const entry = cache.set("key", { n: 1 }, { ttl: 200 });
+
+		expect(await cache.get("key")).toBe(entry);
+		await vi.waitFor(async () => expect(await cache.get("key")).toBeUndefined());
+	});
 });

@@ -14,7 +14,6 @@ const memory = new LRUCache<string, CacheEntry>({
 	sizeCalculation: (entry) => Buffer.byteLength(entry.body) || 1,
 	ttl: config.memoryTtlMs,
 	ttlAutopurge: true,
-	updateAgeOnGet: true,
 });
 
 function toEntry(body: string): CacheEntry {
