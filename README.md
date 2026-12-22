@@ -148,6 +148,11 @@ and the `xpui-routes-search` and `xpui-routes-track-v2` chunks, picks up every `
 and replays the request once. It tries at most once every 10 minutes and logs each hash it changes.
 If that fails, set the matching `SPOTIFY_*_HASH` variable.
 
+## Contributing
+
+Start from the `dev` branch and open your pull request against it. `dev` is kept up to date with `main`, and every
+change is tested there before a release.
+
 ## Credits
 
 Token generation is based on [devoxin/anonify](https://github.com/devoxin/anonify) ([license](LICENSE.accessify)).

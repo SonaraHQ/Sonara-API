@@ -24,7 +24,7 @@ Imports use the `@/` alias with a `.js` extension (`@/utils/http.js`), like the 
 
 - Read the code around what you're changing and copy how it does things.
 - Check open issues and PRs first. If someone is already working on the same thing, say so instead of building a second version.
-- Base your branch on current `main`.
+- Base your branch on current `dev`, and open the PR against `dev`. It's kept up to date with `main`, and every change is tested there. Maintainers merge it into `main` when they release.
 - Look at the working tree. Changes you didn't make belong to someone else: don't commit, reformat or discard them.
 
 ## Rules that matter here
