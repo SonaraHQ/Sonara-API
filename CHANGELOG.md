@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.1
+
+### Fixed
+
+- A cached answer expires after its TTL even when it is read often. Each read restarted the timer in memory, so an entry in steady use never expired and kept serving old data.
+
+### Development
+
+- The CI also runs on `dev`, the branch contributions now start from.
+
 ## 1.5.0
 
 ### Changed
