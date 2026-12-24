@@ -28,6 +28,8 @@ pnpm build && pnpm start:prod
 
 The API listens on `http://localhost:1500`. With PM2: `pm2 start ecosystem.config.cjs`.
 
+Every setting is optional and explained in [`.env.example`](.env.example).
+
 On Linux, Chromium needs system libraries. If the token fetch fails on a fresh server, install them with
 `npx playwright install-deps chromium` (as root).
 
@@ -56,27 +58,6 @@ With Docker Compose, copy [`compose.yaml`](compose.yaml) next to your `.env`, th
 
 - Update: `docker compose pull && docker compose up -d`, or `docker pull` then recreate the container.
 - Build it yourself: `docker build -t sonara-api .`
-
-## Configuration
-
-Every setting is optional. [`.env.example`](.env.example) explains each one.
-
-| Variable | Default | Description |
-| --- | --- | --- |
-| `PORT` | `1500` | HTTP port |
-| `API_KEY` | unset | Require a key on every route except `/health` |
-| `RATE_LIMIT_PER_MINUTE` | `0` | Requests per minute and per IP, `0` to disable |
-| `TRUST_PROXY` | `false` | Read the client IP from proxy headers, only behind a reverse proxy |
-| `SPOTIFY_SP_DC` | unset | `sp_dc` cookie of a Spotify account, needed by `/lyrics` and `/canvas` |
-| `SPOTIFY_MARKET` | unset | Country code for the `/full` routes, makes their responses lighter |
-| `CANVAS_ENABLED` | `false` | Register `/canvas` |
-| `METRICS_ENABLED` | `false` | Register `/metrics` |
-| `CACHE_DIR` | `cache` | Disk cache folder |
-| `CACHE_MEMORY_MAX_MB` | `200` | Memory cache size, all caches together |
-| `CACHE_MEMORY_TTL_HOURS` | `12` | Memory cache lifetime |
-| `CACHE_DISK_TTL_HOURS` | `24` | Disk cache lifetime, `0` = never expires |
-| `BROWSER_PATH` | unset | Chromium executable to use instead of the one from `pnpm install:browser` |
-| `SPOTIFY_*_HASH` | built in | Persisted query hashes, see [Persisted query hashes](#persisted-query-hashes) |
 
 ## API
 
