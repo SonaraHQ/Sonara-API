@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.5.2
+
+### Changed
+
+- Dependencies updated: Hono 5.0.5, lru-cache 11.6.6 and Playwright 1.66.1. Hono fixes three security issues, none of which affects this server.
+- Playwright 1.66.1 comes with a new Chromium. Without Docker, run `pnpm install:browser` after the update, or the server gets no token.
+
+### Development
+
+- The README is shorter. `.env.example` explains every setting, and [docs.sonarahq.dev](https://docs.sonarahq.dev/sonara-api/install.html) has the details.
+- TypeScript 7.1.2, Biome 2.6.12 and pnpm 12.30.1.
+
 ## 1.5.1
 
 ### Fixed
