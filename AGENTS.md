@@ -32,7 +32,7 @@ Imports use the `@/` alias with a `.js` extension (`@/utils/http.js`), like the 
 
 - **Responses are a contract.** SonaraSrc and LavaSrc parse the JSON this server returns, and it follows the Spotify Web API objects. Don't rename or remove fields, or change a route's path or status codes, unless the task is exactly that. Prefer additive changes, and say in the PR when a change can break a client.
 - **Secrets stay out of the repo and the logs.** Never commit `.env`, and never log `sp_dc` cookies, `API_KEY`, client secrets or tokens.
-- **New settings are documented.** A new environment variable goes in `src/config/env.ts`, `.env.example` and the Configuration section of the README.
+- **New settings are documented.** A new environment variable goes in `src/config/env.ts` and `.env.example`, with a comment that explains it.
 - **`/health` makes no outbound calls**, so it stays cheap to poll. It's registered before the API key and the rate limit on purpose.
 - **Don't guess Spotify's private API.** It changes without notice. Check a real response, or the existing types and transformers, instead of writing a parser from memory. Persisted query hashes stay overridable through the environment.
 - **A new partner API operation** gets its hash in `config.hashes` (`src/config/env.ts`) with its `SPOTIFY_*_HASH` variable, and its chunk in `HASH_CHUNKS` (`src/services/spotify.service.ts`) when the `web-player.*.js` bundle lacks it.
