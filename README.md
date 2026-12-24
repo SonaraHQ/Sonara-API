@@ -3,136 +3,66 @@
 [![CI](https://github.com/SonaraHQ/Sonara-API/actions/workflows/ci.yml/badge.svg)](https://github.com/SonaraHQ/Sonara-API/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Self-hosted Spotify resolver API: playlists, albums, artist top tracks, search, recommendations and lyrics,
-with built-in anonymous token generation.
+Self-hosted Spotify API for [SonaraSrc](https://github.com/SonaraHQ/SonaraSrc) and [LavaSrc](https://github.com/topi314/LavaSrc):
+playlists, albums, artist top tracks, search, recommendations and lyrics. It needs no Spotify developer account.
 
 > For educational purposes only. Using it is your responsibility under Spotify's terms of use.
 
-- **No developer account needed**: playlists (up to 10,000 tracks), albums, search and recommendations run on anonymous tokens.
-- **Web API compatible** responses, with optional full track details through your own Spotify app credentials.
-- **Token endpoint for [LavaSrc](https://github.com/topi314/LavaSrc)/Lavalink**, refreshed in the background.
-- **Built to be exposed**: memory and disk cache, retries, optional API key, rate limit and Prometheus metrics, Docker image.
+Full documentation: **[docs.sonarahq.dev](https://docs.sonarahq.dev/sonara-api/install.html)**
 
-## Quick start
+## Install
 
-Requires Node.js 24 or later. [nvm](https://github.com/nvm-sh/nvm) ([nvm-windows](https://github.com/coreybutler/nvm-windows) on Windows)
-installs and switches Node.js versions: `nvm install 24`.
+The API listens on `http://localhost:1500`. Every setting is optional and explained in [`.env.example`](.env.example).
+
+### Docker
+
+Put [`compose.yaml`](compose.yaml) in a folder, with your `.env` if you have one, then:
 
 ```bash
-corepack enable        # installs the pnpm version set in package.json
+docker compose up -d
+```
+
+To update: `docker compose pull && docker compose up -d`.
+
+### Node.js
+
+Requires Node.js 24 or later.
+
+```bash
+corepack enable
 pnpm install
-pnpm install:browser   # Chromium headless shell, fetches the tokens
+pnpm install:browser   # Chromium, fetches the tokens
 cp .env.example .env
 pnpm build && pnpm start:prod
 ```
 
-The API listens on `http://localhost:1500`. With PM2: `pm2 start ecosystem.config.cjs`.
+On Linux, if no token arrives, run `npx playwright install-deps chromium` as root.
 
-Every setting is optional and explained in [`.env.example`](.env.example).
+To update: `git pull`, then run the `pnpm` commands again. Don't skip `pnpm install:browser`, a new version can need its own Chromium.
 
-On Linux, Chromium needs system libraries. If the token fetch fails on a fresh server, install them with
-`npx playwright install-deps chromium` (as root).
-
-### Updating
-
-```bash
-git pull
-pnpm install --frozen-lockfile
-pnpm install:browser
-pnpm build
-pm2 restart Sonara-API
-```
-
-Run `pnpm install:browser` after each update: a new Playwright version needs its own Chromium build,
-and without it the server can't fetch tokens.
-
-### Docker
-
-Images for `amd64` and `arm64` are published on GitHub Container Registry, with the matching Chromium inside:
-
-```bash
-docker run -d -p 1500:1500 --env-file .env -v sonara-cache:/app/cache ghcr.io/sonarahq/sonara-api:latest
-```
-
-With Docker Compose, copy [`compose.yaml`](compose.yaml) next to your `.env`, then `docker compose up -d`.
-
-- Update: `docker compose pull && docker compose up -d`, or `docker pull` then recreate the container.
-- Build it yourself: `docker build -t sonara-api .`
-
-## API
+## Routes
 
 | Route | Response |
 | --- | --- |
-| `GET /playlist/:id` | Web API [playlist](https://developer.spotify.com/documentation/web-api/reference/get-playlist) with all its tracks |
-| `GET /playlist/full/:id` | Same, with the ISRC of every track ¹ |
-| `GET /album/:id` | Web API [album](https://developer.spotify.com/documentation/web-api/reference/get-an-album) with all its tracks |
-| `GET /artist/top-tracks/:id` | `{ tracks }`, the artist's top [tracks](https://developer.spotify.com/documentation/web-api/reference/get-track) |
-| `GET /search?q=&limit=10&offset=0` | `{ tracks }` page of a [search](https://developer.spotify.com/documentation/web-api/reference/search), `limit` from 1 to 50 |
-| `GET /recommendations/:id?limit=5` | `{ seeds, tracks }` for a track, `limit` from 1 to 100 |
-| `GET /recommendations/full/:id?limit=5` | Same, with the ISRC of every track ¹ |
-| `GET /lyrics/:id` | `{ lyrics }`, synced lines when Spotify has them ² |
-| `GET /canvas/:id` | `{ canvas: { uri, type, fileId, url } }`, the short looping video of a track ² ³ |
-| `GET /spotifytoken` | Anonymous access token |
+| `GET /playlist/:id` | Playlist with all its tracks |
+| `GET /playlist/full/:id` | Same, with the ISRC of every track |
+| `GET /album/:id` | Album with all its tracks |
+| `GET /artist/top-tracks/:id` | Top tracks of an artist |
+| `GET /search?q=&limit=10&offset=0` | Tracks matching a search |
+| `GET /recommendations/:id?limit=5` | Tracks similar to a track |
+| `GET /recommendations/full/:id?limit=5` | Same, with the ISRC of every track |
+| `GET /lyrics/:id` | Lyrics, needs `SPOTIFY_SP_DC` |
+| `GET /canvas/:id` | Looping video of a track, needs `SPOTIFY_SP_DC` and `CANVAS_ENABLED` |
+| `GET /spotifytoken` | Anonymous access token, for LavaSrc |
 | `GET /clienttoken` | Spotify client token |
-| `GET /health` | Token status, makes no outbound call, safe to poll |
-| `GET /metrics` | Prometheus metrics ³ |
-| `GET /` | Version and route list |
+| `GET /health` | Token status |
+| `GET /metrics` | Prometheus metrics, needs `METRICS_ENABLED` |
 
-- Every `:id` route also takes `?url=` with an open.spotify.com link or a `spotify:` URI.
-- Playlist, album, top tracks, search and recommendation responses carry an `ETag` and answer `304` to a matching `If-None-Match`.
-- Errors come back as `{ "error": "<message>" }` with a matching status: `400` bad input, `404` unknown id, `429` Spotify rate limit, `502` or `504` Spotify failure,
-  `503` token or account not available.
-
-¹ The ISRCs come from the extended metadata the Spotify clients read, 500 tracks per request with the anonymous token, so no Web API app or quota is involved.
-The `X-Client-Id` / `X-Client-Secret` credentials older clients send are no longer needed and are ignored.
-
-² Requires `SPOTIFY_SP_DC`: in the browser dev tools on open.spotify.com while logged in, Application, Cookies.
-Use a dedicated account. Spotify may cap how many lyrics a Free account views per month, so prefer Premium if you rely on lyrics.
-Spotify sent no canvas to anonymous tokens in testing.
-
-³ Off by default: `CANVAS_ENABLED` and `METRICS_ENABLED`. `/metrics` sits behind `API_KEY` and the rate limit when they are set.
-
-### Authentication
-
-When `API_KEY` is set, send it as `Authorization: Bearer <key>`, `X-API-Key: <key>` or `?key=<key>`.
-
-### LavaSrc
-
-```yaml
-spotify:
-  preferAnonymousToken: true
-  customTokenEndpoint: "http://localhost:1500/spotifytoken"
-```
-
-Append `?key=<key>` to the URL when `API_KEY` is set.
-
-### Metrics
-
-| Series | Labels |
-| --- | --- |
-| `sonara_http_requests_total`, `sonara_http_request_duration_seconds_total` | `method`, `route`, `status` |
-| `sonara_cache_requests_total` | `cache`, `result` (`memory`, `disk` or `miss`) |
-| `sonara_upstream_responses_total` | `call`, `status` (HTTP code, `timeout` or `error`) |
-| `sonara_token_ready` | `token` (`access`, `client`, `account`) |
-| `sonara_cache_memory_bytes`, `process_resident_memory_bytes`, `process_uptime_seconds` | none |
-
-`route` holds the route pattern (`/playlist/:id?`), and unknown paths share the catch-all one, so scanners can't inflate the series count.
-Average latency of a route: `rate(sonara_http_request_duration_seconds_total[5m]) / rate(sonara_http_requests_total[5m])`.
-
-## Persisted query hashes
-
-Playlists, albums, top tracks, search, recommendations and canvas go through Spotify's partner API (`pathfinder`),
-which only accepts the persisted query hashes of the current web player. The server ships one per operation.
-
-When Spotify rotates a hash, it answers `412`. The server then downloads open.spotify.com, reads the `web-player.*.js` bundle
-and the `xpui-routes-search` and `xpui-routes-track-v2` chunks, picks up every `"<operation>","query","<hash>"` entry,
-and replays the request once. It tries at most once every 10 minutes and logs each hash it changes.
-If that fails, set the matching `SPOTIFY_*_HASH` variable.
+The API key, errors, LavaSrc setup and metrics are on the [routes page](https://docs.sonarahq.dev/sonara-api/routes.html).
 
 ## Contributing
 
-Start from the `dev` branch and open your pull request against it. `dev` is kept up to date with `main`, and every
-change is tested there before a release.
+Start from the `dev` branch and open your pull request against it.
 
 ## Credits
 
