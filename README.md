@@ -8,7 +8,7 @@ playlists, albums, artist top tracks, search, recommendations and lyrics. It nee
 
 > For educational purposes only. Using it is your responsibility under Spotify's terms of use.
 
-Full documentation: **[docs.sonarahq.dev](https://docs.sonarahq.dev/sonara-api/install.html)**
+Full documentation: **[docs.sonarahq.dev](https://docs.sonarahq.dev/sonara-api/install)**
 
 ## Install
 
@@ -58,7 +58,7 @@ To update: `git pull`, then run the `pnpm` commands again. Don't skip `pnpm inst
 | `GET /health` | Token status |
 | `GET /metrics` | Prometheus metrics, needs `METRICS_ENABLED` |
 
-The API key, errors, LavaSrc setup and metrics are on the [routes page](https://docs.sonarahq.dev/sonara-api/routes.html).
+The API key, errors, LavaSrc setup and metrics are on the [routes page](https://docs.sonarahq.dev/sonara-api/routes).
 
 ## Contributing
 
