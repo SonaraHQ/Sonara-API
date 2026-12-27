@@ -41,8 +41,6 @@ export const config = {
 	diskTtlMs: numberEnv("CACHE_DISK_TTL_HOURS", 24) * HOUR,
 	// sp_dc cookie of a Spotify account, needed for /lyrics (Spotify only serves lyrics to logged-in users)
 	spotifySpDc: stringEnv("SPOTIFY_SP_DC"),
-	// Country code sent as `market` to the Web API: full tracks get `is_playable` instead of the heavy `available_markets` list
-	spotifyMarket: stringEnv("SPOTIFY_MARKET")?.toUpperCase(),
 	metricsEnabled: booleanEnv("METRICS_ENABLED"),
 	canvasEnabled: booleanEnv("CANVAS_ENABLED"),
 	// Persisted query hashes of the web player by operation name, read again from the web player when Spotify rejects one
