@@ -4,7 +4,7 @@
 
 ### Changed
 
-- Dependencies updated: Hono 5.0.6, its Node.js server 2.2.0, lru-cache 11.6.8 and Playwright 1.66.1. Hono fixes three security issues, none of which affects this server.
+- Dependencies updated: Hono 5.0.7, its Node.js server 2.2.0, lru-cache 11.6.8 and Playwright 1.66.1. Hono fixes three security issues, none of which affects this server.
 - Playwright 1.66.1 comes with a new Chromium. Without Docker, run `pnpm install:browser` after the update, or the server gets no token.
 
 ### Development
